@@ -230,4 +230,68 @@ final class PagesApiTest extends WebTestCase
         self::assertSame('callout', $members[0]['type']);
         self::assertSame('Bande à part (1964)', $members[0]['content']);
     }
+
+
+    public function testDeletePageCascadesToBlocks(): void
+    {
+        $client = static::createClient();
+        $slug = 'cascade-delete-' . uniqid('', false);
+
+        // 1. Créer une page
+        $client->request('POST', '/api/pages', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'title' => 'Page à supprimer',
+            'slug' => $slug,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $pageData = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $pageId = (int) $pageData['id'];
+        $pageIri = (string) $pageData['@id'];
+
+        // 2. Créer un bloc rattaché à cette page
+        $client->request('POST', '/api/blocks', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'page' => $pageIri,
+            'type' => 'paragraph',
+            'content' => 'Bloc qui doit disparaître avec la page.',
+            'position' => 0,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $blockIri = (string) json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['@id'];
+
+        // 3. Supprimer la page
+        $client->request('DELETE', $pageIri, [], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+
+        self::assertResponseStatusCodeSame(204);
+
+        // 4. Vérifier que la page et le bloc renvoient bien 404
+        $client->request('GET', $pageIri, [], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+        self::assertResponseStatusCodeSame(404);
+
+        $client->request('GET', $blockIri, [], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+        self::assertResponseStatusCodeSame(404);
+
+        // 5. Vérifier que la collection filtrée par page.id est vide
+        $client->request('GET', '/api/blocks?page.id=' . $pageId, [], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+        self::assertResponseIsSuccessful();
+        $payload = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $members = $payload['member'] ?? $payload['hydra:member'] ?? [];
+        self::assertSame([], $members);
+    }
+
+
 }
