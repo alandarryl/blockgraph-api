@@ -41,6 +41,7 @@ class Block
     #[ORM\GeneratedValue]
     #[ORM\Column]
     #[Groups(['block:read', 'page:read'])]
+    /** @phpstan-ignore property.unusedType */
     private ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: Page::class, inversedBy: 'blocks')]

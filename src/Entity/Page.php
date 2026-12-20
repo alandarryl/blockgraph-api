@@ -36,7 +36,8 @@ class Page
     #[ORM\Id]
     #[ORM\GeneratedValue]
     #[ORM\Column]
-    #[Groups(['page:read', 'block:read'])]
+    #[Groups(['block:read', 'page:read'])]
+    /** @phpstan-ignore property.unusedType */
     private ?int $id = null;
 
     #[ORM\Column(length: 160)]
