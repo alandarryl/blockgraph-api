@@ -169,4 +169,65 @@ final class PagesApiTest extends WebTestCase
         $emptyMembers = $empty['member'] ?? $empty['hydra:member'] ?? [];
         self::assertSame([], $emptyMembers);
     }
+
+    public function testFilterBlocksByPageAndType(): void
+    {
+        $client = static::createClient();
+        $slug = 'blocks-filter-' . uniqid('', false);
+
+        // 1. Créer une page
+        $client->request('POST', '/api/pages', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'title' => 'Louvre',
+            'slug' => $slug,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $pageData = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $pageId = (int) $pageData['id'];
+        $pageIri = (string) $pageData['@id'];
+
+        // 2. Créer un bloc paragraph (à exclure par le filtre type=callout)
+        $client->request('POST', '/api/blocks', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'page' => $pageIri,
+            'type' => 'paragraph',
+            'content' => 'Note historique générale.',
+            'position' => 0,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+
+        // 3. Créer un bloc callout (à inclure par le filtre)
+        $client->request('POST', '/api/blocks', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'page' => $pageIri,
+            'type' => 'callout',
+            'content' => 'Bande à part (1964)',
+            'position' => 1,
+            'metadata' => ['director' => 'Jean-Luc Godard', 'year' => 1964],
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+
+        // 4. Vérifier GET /api/blocks?page.id={id}&type=callout
+        $uri = '/api/blocks?page.id=' . $pageId . '&type=callout';
+        $client->request('GET', $uri, [], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $payload = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $members = $payload['member'] ?? $payload['hydra:member'] ?? [];
+
+        self::assertCount(1, $members);
+        self::assertSame('callout', $members[0]['type']);
+        self::assertSame('Bande à part (1964)', $members[0]['content']);
+    }
 }
