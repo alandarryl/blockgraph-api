@@ -130,4 +130,43 @@ final class PagesApiTest extends WebTestCase
 
         self::assertResponseStatusCodeSame(422);
     }
+
+
+    public function testFilterPagesByExactSlug(): void
+    {
+        $client = static::createClient();
+        $slug = 'pont-neuf-' . uniqid('', false);
+
+        // 1. Créer une page avec un slug précis
+        $client->request('POST', '/api/pages', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'title' => 'Pont-Neuf',
+            'slug' => $slug,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+
+        // 2. Filtrage exact : doit retourner la page
+        $client->request('GET', '/api/pages', ['slug' => $slug], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $found = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $members = $found['member'] ?? $found['hydra:member'] ?? [];
+        self::assertCount(1, $members);
+        self::assertSame($slug, $members[0]['slug']);
+
+        // 3. Filtrage sur un slug inexistant : collection vide
+        $client->request('GET', '/api/pages', ['slug' => 'slug-inexistant-xyz'], [], [
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ]);
+
+        self::assertResponseIsSuccessful();
+        $empty = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        $emptyMembers = $empty['member'] ?? $empty['hydra:member'] ?? [];
+        self::assertSame([], $emptyMembers);
+    }
 }

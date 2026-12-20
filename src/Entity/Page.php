@@ -16,6 +16,8 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\ApiFilter;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'pages')]
@@ -31,6 +33,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     normalizationContext: ['groups' => ['page:read']],
     denormalizationContext: ['groups' => ['page:write']],
 )]
+#[ApiFilter(SearchFilter::class, properties: ['slug' => 'exact'])]
 class Page
 {
     #[ORM\Id]
