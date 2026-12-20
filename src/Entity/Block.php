@@ -19,6 +19,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 #[ORM\Entity]
 #[ORM\Table(name: 'blocks')]
@@ -198,5 +199,48 @@ class Block
     public function getUpdatedAt(): \DateTimeImmutable
     {
         return $this->updatedAt;
+    }
+
+    #[Assert\Callback]
+    public function validateNoParentCycle(ExecutionContextInterface $context): void
+    {
+        $parent = $this->parent;
+        if ($parent === null) {
+            return;
+        }
+
+        // Un bloc ne peut pas être son propre parent
+        if ($parent === $this || ($this->id !== null && $parent->getId() === $this->id)) {
+            $context->buildViolation('Un bloc ne peut pas être son propre parent.')
+                ->atPath('parent')
+                ->addViolation();
+
+            return;
+        }
+
+        // Remonter la chaîne des ancêtres pour détecter un cycle
+        $visited = [];
+        $current = $parent;
+        while ($current !== null) {
+            if ($current === $this || ($this->id !== null && $current->getId() === $this->id)) {
+                $context->buildViolation('Cycle détecté : un bloc ne peut pas avoir un de ses descendants comme parent.')
+                    ->atPath('parent')
+                    ->addViolation();
+
+                return;
+            }
+
+            $key = $current->getId() !== null ? 'id:' . $current->getId() : 'obj:' . spl_object_id($current);
+            if (isset($visited[$key])) {
+                $context->buildViolation('Cycle détecté dans la hiérarchie des blocs.')
+                    ->atPath('parent')
+                    ->addViolation();
+
+                return;
+            }
+
+            $visited[$key] = true;
+            $current = $current->getParent();
+        }
     }
 }

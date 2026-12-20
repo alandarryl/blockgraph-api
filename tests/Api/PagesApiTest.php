@@ -73,4 +73,61 @@ final class PagesApiTest extends WebTestCase
         self::assertIsArray($childData['parent']);
         self::assertSame($parentIri, $childData['parent']['@id']);
     }
+
+    public function testPreventParentCycleOnPatch(): void
+    {
+        $client = static::createClient();
+        $slug = 'cycle-test-' . uniqid('', false);
+
+        // 1. Créer une page
+        $client->request('POST', '/api/pages', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'title' => 'Cycle Test',
+            'slug' => $slug,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $pageIri = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['@id'];
+
+        // 2. Créer un bloc parent
+        $client->request('POST', '/api/blocks', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'page' => $pageIri,
+            'type' => 'heading',
+            'content' => 'Parent',
+            'position' => 0,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $parentIri = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['@id'];
+
+        // 3. Créer un bloc enfant
+        $client->request('POST', '/api/blocks', [], [], [
+            'CONTENT_TYPE' => 'application/ld+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'page' => $pageIri,
+            'parent' => $parentIri,
+            'type' => 'paragraph',
+            'content' => 'Child',
+            'position' => 0,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(201);
+        $childIri = json_decode((string) $client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['@id'];
+
+        // 4. Tenter de définir l'enfant comme parent du parent => doit renvoyer 422
+        $client->request('PATCH', $parentIri, [], [], [
+            'CONTENT_TYPE' => 'application/merge-patch+json',
+            'HTTP_ACCEPT' => 'application/ld+json',
+        ], json_encode([
+            'parent' => $childIri,
+        ], JSON_THROW_ON_ERROR));
+
+        self::assertResponseStatusCodeSame(422);
+    }
 }
